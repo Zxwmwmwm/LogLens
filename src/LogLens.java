@@ -179,13 +179,13 @@ public final class LogLens {
     }
     private static final class Console extends FrameLayout {
         EditText search,exclude,tag;CheckBox regex,matchCase,auto;Spinner levels;
-        TextView status;Button pause;ListView list;LogAdapter adapter;Pattern includePattern;String error="";
+        TextView status;Button pause,copySelected;ListView list;LogAdapter adapter;Pattern includePattern;String error="";
         final ArrayList<Entry> filtered=new ArrayList<Entry>();long lastShown;
         Console(Context c){super(c);setBackgroundColor(0x88000000);setClickable(true);
             LinearLayout card=new LinearLayout(c);card.setOrientation(LinearLayout.VERTICAL);card.setPadding(dp(c,8),dp(c,5),dp(c,8),dp(c,5));card.setBackground(background(0xf21c1d1f,12,c));
             FrameLayout.LayoutParams cp=new FrameLayout.LayoutParams(-1,-1);cp.setMargins(dp(c,6),dp(c,5),dp(c,6),dp(c,5));addView(card,cp);
             LinearLayout title=row(c);TextView name=label(c,"Logcat: live",14,0xffffffff);name.setTypeface(Typeface.DEFAULT,Typeface.BOLD);title.addView(name,new LinearLayout.LayoutParams(dp(c,82),dp(c,40)));
-            Button more=btn(c,"⋮"),saveButton=btn(c,"Save"),copyButton=btn(c,"Copy"),close=btn(c,"×"),clear=btn(c,"Clear");pause=btn(c,paused?"▶":"Ⅱ");
+            Button more=btn(c,"⋮"),saveButton=btn(c,"Save"),copyButton=btn(c,"Copy options"),close=btn(c,"×"),clear=btn(c,"Clear");pause=btn(c,paused?"▶":"Ⅱ");
             title.addView(more);title.addView(saveButton);title.addView(copyButton);title.addView(pause);title.addView(clear);title.addView(close);card.addView(hscroll(c,title));
             LinearLayout filters=row(c);levels=new Spinner(c);String[] opts={"ALL","V+","D+","I+","W+","E+","F"};
             ArrayAdapter<String> levelAdapter=new ArrayAdapter<String>(c,android.R.layout.simple_spinner_item,opts){public View getView(int pos,View old,ViewGroup parent){TextView t=(TextView)super.getView(pos,old,parent);t.setTextColor(Color.WHITE);t.setTextSize(12);return t;}};
@@ -196,6 +196,9 @@ public final class LogLens {
             final LinearLayout advanced=row(c);regex=check(c,"Regex",false);matchCase=check(c,"Case",false);auto=check(c,"Auto-scroll",true);advanced.addView(tag);advanced.addView(regex);advanced.addView(matchCase);advanced.addView(auto);final HorizontalScrollView extra=hscroll(c,advanced);extra.setVisibility(View.GONE);card.addView(extra);
             status=label(c,"",10,0xffa7a9ad);card.addView(status,new LinearLayout.LayoutParams(-1,dp(c,23)));
             list=new ListView(c);list.setDividerHeight(0);list.setBackgroundColor(Color.TRANSPARENT);adapter=new LogAdapter(c,this);list.setAdapter(adapter);card.addView(list,new LinearLayout.LayoutParams(-1,0,1));
+            copySelected=btn(c,"Copy & paste (0)");copySelected.setTextSize(13);copySelected.setBackground(background(0xff5741c9,8,c));
+            LinearLayout.LayoutParams copyParams=new LinearLayout.LayoutParams(-1,dp(c,44));copyParams.topMargin=dp(c,4);card.addView(copySelected,copyParams);
+            copySelected.setOnClickListener(new View.OnClickListener(){public void onClick(View v){copy(LogSelection.collect(entries,selected));}});
             TextWatcher watcher=new TextWatcher(){public void beforeTextChanged(CharSequence s,int st,int n,int a){}public void onTextChanged(CharSequence s,int st,int before,int count){refresh(false);}public void afterTextChanged(Editable e){}};
             search.addTextChangedListener(watcher);exclude.addTextChangedListener(watcher);tag.addTextChangedListener(watcher);
             CompoundButton.OnCheckedChangeListener checks=new CompoundButton.OnCheckedChangeListener(){public void onCheckedChanged(CompoundButton b,boolean checked){refresh(false);}};regex.setOnCheckedChangeListener(checks);matchCase.setOnCheckedChangeListener(checks);
@@ -232,7 +235,7 @@ public final class LogLens {
             try{ClipboardManager clipboard=(ClipboardManager)getContext().getSystemService(Context.CLIPBOARD_SERVICE);if(clipboard==null)throw new IllegalStateException();
                 ClipData clip=ClipData.newPlainText("LogLens logs",content);
                 if(Build.VERSION.SDK_INT>=33){PersistableBundle extras=new PersistableBundle();extras.putBoolean(ClipDescription.EXTRA_IS_SENSITIVE,true);clip.getDescription().setExtras(extras);}
-                clipboard.setPrimaryClip(clip);Toast.makeText(getContext(),"Copied to clipboard",Toast.LENGTH_SHORT).show();
+                clipboard.setPrimaryClip(clip);Toast.makeText(getContext(),"Copied! Paste into any text box.",Toast.LENGTH_LONG).show();
             }catch(Exception e){Toast.makeText(getContext(),"Copy failed: "+e.getClass().getSimpleName(),Toast.LENGTH_LONG).show();}
         }
         void open(){if(bubble!=null)bubble.setVisibility(View.GONE);setVisibility(View.VISIBLE);setAlpha(0f);animate().alpha(1f).setDuration(180).start();refresh(true);}
@@ -255,7 +258,7 @@ public final class LogLens {
             int min=levels.getSelectedItemPosition();if(min>0){int rank="VDIWEF".indexOf(e.level);if(rank<min-1)return false;}
             return true;
         }
-        void updateStatus(){if(status==null)return;status.setText((error.isEmpty()?readerStatus:error)+"  ·  "+filtered.size()+" lines  ·  "+selected.size()+" selected  ·  "+(snippets.size()+(selectedText.isEmpty()?0:1))+" text"+(dropped.get()>0?"  ·  dropped "+dropped.get():"")+(paused?"  ·  PAUSED":""));}
+        void updateStatus(){if(status==null)return;if(copySelected!=null){copySelected.setText("Copy & paste ("+selected.size()+")");copySelected.setContentDescription("Copy "+selected.size()+" selected log lines to the clipboard");}status.setText((error.isEmpty()?readerStatus:error)+"  ·  "+filtered.size()+" lines  ·  "+selected.size()+" selected  ·  "+(snippets.size()+(selectedText.isEmpty()?0:1))+" text"+(dropped.get()>0?"  ·  dropped "+dropped.get():"")+(paused?"  ·  PAUSED":""));}
         void save(String content,String kind){if(content==null||content.isEmpty()){Toast.makeText(getContext(),kind.equals("text")?"Pause, then long-press a line and select text first.":"No logs selected or matching.",Toast.LENGTH_LONG).show();return;}
             final Context app=getContext().getApplicationContext();final String data=content;final String filename="LogLens_"+kind+"_"+new SimpleDateFormat("yyyy-MM-dd_HH-mm-ss-SSS",Locale.US).format(new Date())+".txt";
             new Thread(new Runnable(){public void run(){Uri uri=null;try{

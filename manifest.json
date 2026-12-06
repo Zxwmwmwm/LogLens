@@ -3,7 +3,7 @@
   "name": "LogLens",
   "author": "Zxwmwmwm",
   "description": "Local logcat viewer with filters, selection, and Downloads export.",
-  "version": "2.0.0",
+  "version": "2.0.1",
   "entry": "libLogLens.so",
   "minecraft_versions": [
     "1.26.62",

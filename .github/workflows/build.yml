@@ -30,7 +30,7 @@ jobs:
         run: |
           unzip -t artifacts/LogLens.levipack
           "$ANDROID_HOME/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-readelf" -h artifacts/libLogLens.so | grep AArch64
-          python3 -c 'import json,zipfile; z=zipfile.ZipFile("artifacts/LogLens.levipack"); assert set(z.namelist())=={"manifest.json","libLogLens.so","LICENSE"}; m=json.loads(z.read("manifest.json")); assert m["entry"]=="libLogLens.so" and m["version"]=="2.0.0" and "1.26.66" in m["minecraft_versions"]'
+          python3 -c 'import json,zipfile; z=zipfile.ZipFile("artifacts/LogLens.levipack"); assert set(z.namelist())=={"manifest.json","libLogLens.so","LICENSE"}; m=json.loads(z.read("manifest.json")); assert m["entry"]=="libLogLens.so" and m["version"]=="2.0.1" and "1.26.66" in m["minecraft_versions"]'
       - uses: actions/upload-artifact@v4
         with:
           name: LogLens
@@ -53,4 +53,4 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-        run: gh release create "$GITHUB_REF_NAME" artifacts/LogLens.levipack --verify-tag --latest --title "LogLens ${GITHUB_REF_NAME#v} · 26.66 and easier selection" --notes-file RELEASE_NOTES.md
+        run: gh release create "$GITHUB_REF_NAME" artifacts/LogLens.levipack --verify-tag --prerelease --latest=false --title "LogLens ${GITHUB_REF_NAME#v} · One-tap copy" --notes-file RELEASE_NOTES.md

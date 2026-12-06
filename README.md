@@ -1,19 +1,19 @@
-# LogLens 2.0.0
+# LogLens 2.0.1
 
 LogLens is a standalone local logcat viewer for LeviLauncher. It displays color-coded, current-process logs, with filters, checkbox selection, clipboard copying and text-file export. A draggable **LOG** button keeps it close at hand while you play.
 
 **Author:** Zxwmwmwm
 **Platform:** Android ARM64; Android 8.0 or later
-**Minecraft Bedrock:** 1.26.62 / 1.26.62.x and 1.26.66 / 1.26.66.x (26.66 has not yet been tested on a device)
+**Minecraft Bedrock:** 1.26.62 / 1.26.62.x and 1.26.66 / 1.26.66.x
 
 ## Install
 
-Download `LogLens.levipack` from the [latest release](https://github.com/Zxwmwmwm/LogLens/releases/latest), import it using LeviLauncher's mod manager, enable it, then start Minecraft. Tap the draggable **LOG** button. LogLens is separate from LumaUI and has no gameplay features. On a narrow screen, swipe the top toolbar horizontally to find all controls.
+Download `LogLens.levipack` from the [2.0.1 prerelease](https://github.com/Zxwmwmwm/LogLens/releases/tag/v2.0.1), import it using LeviLauncher's mod manager, enable it, then start Minecraft. Tap the draggable **LOG** button. LogLens is separate from LumaUI and has no gameplay features. On a narrow screen, swipe the top toolbar horizontally to find all controls.
 
 ## Select, copy and save
 
 - Tap the **square beside each log line** to select or deselect it. No long-press is needed for whole lines. Selections remain when filters change, but are removed if their lines age out of the 2,000-line buffer or you clear the viewer.
-- Tap **Copy → Copy selected lines**, then paste into any app. **Copy filtered logs** copies what is currently displayed. **Copy selected text** copies the optional text snippets described below. Very large clipboard requests are refused rather than silently truncated; use Save instead.
+- Tap the **Copy & paste** button beneath the logs to copy the checked lines in one tap, then paste into any text box. The button shows the number selected. The top **Copy options** menu also offers **Copy filtered logs** and **Copy selected text** for optional snippets. Very large clipboard requests are refused rather than silently truncated; use Save instead.
 - Tap **Save → Save selected lines** or **Save filtered logs** to export a UTF-8 `.txt` file to Downloads. You can also **Select all filtered lines** or **Clear selections** from this menu. Selected-line copy and save include checked lines hidden by a later filter, in original log order.
 - To collect only portions of lines, pause and long-press text to use Android's selection handles. Under **Save**, use **Add selected text to collection** and **Save selected text**. This optional text-selection feature remains separate from the checkbox selection.
 
@@ -29,7 +29,7 @@ Android 10+ exports to Downloads using MediaStore. On Android 9, the launcher ne
 
 ## Compatibility and validation
 
-The 26.66 manifest restriction is updated. LogLens uses Android logcat and the launcher's overlay manager; it does **not** hook Minecraft functions or require offsets from `libminecraftpe.so`. The supplied 26.66 library was checked as Android ARM64, but that does not prove runtime compatibility. Host selection tests, Android compilation, and package checks do not replace testing on an actual device. Compatibility also depends on the launcher exposing its internal `InbuiltOverlayManager`.
+The 26.66 manifest restriction is updated. LogLens uses Android logcat and the launcher's overlay manager; it does **not** hook Minecraft functions or require offsets from `libminecraftpe.so`. The 2.0.1 package is a prerelease; compatibility also depends on the launcher exposing its internal `InbuiltOverlayManager`.
 
 ## Build
 
