@@ -3,6 +3,10 @@ package loglens;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.ContentValues;
+import android.content.ClipData;
+import android.content.ClipDescription;
+import android.content.ClipboardManager;
+import android.os.PersistableBundle;
 import android.content.DialogInterface;
 import android.content.Context;
 import android.content.SharedPreferences;
@@ -167,9 +171,10 @@ public final class LogLens {
         a.addContentView(root,new ViewGroup.LayoutParams(-1,-1));
         host.post(new Runnable(){public void run(){if(pref.contains("x")){button.setX(Math.max(0,Math.min(1,pref.getFloat("x",1)))*Math.max(0,host.getWidth()-button.getWidth()));button.setY(Math.max(0,Math.min(1,pref.getFloat("y",.5f)))*Math.max(0,host.getHeight()-button.getHeight()));}}});
     }
-    private static final class Entry {
+    private static final class Entry implements LogSelection.Row {
         final long id; final String line; final char level; final String tag;
         private static final Pattern P=Pattern.compile("^\\d{2}-\\d{2}\\s+\\d{2}:\\d{2}:\\d{2}\\.\\d+\\s+\\d+\\s+\\d+\\s+([VDIWEF])\\s+([^:]+):");
+        public long id(){return id;} public String text(){return line;}
         Entry(long id,String line){this.id=id;this.line=line;Matcher m=P.matcher(line);if(m.find()){level=m.group(1).charAt(0);tag=m.group(2).trim();}else{level='?';tag="";}}
     }
     private static final class Console extends FrameLayout {
@@ -179,9 +184,9 @@ public final class LogLens {
         Console(Context c){super(c);setBackgroundColor(0x88000000);setClickable(true);
             LinearLayout card=new LinearLayout(c);card.setOrientation(LinearLayout.VERTICAL);card.setPadding(dp(c,8),dp(c,5),dp(c,8),dp(c,5));card.setBackground(background(0xf21c1d1f,12,c));
             FrameLayout.LayoutParams cp=new FrameLayout.LayoutParams(-1,-1);cp.setMargins(dp(c,6),dp(c,5),dp(c,6),dp(c,5));addView(card,cp);
-            LinearLayout title=row(c);TextView name=label(c,"Logcat: live",14,0xffffffff);name.setTypeface(Typeface.DEFAULT,Typeface.BOLD);title.addView(name,new LinearLayout.LayoutParams(0,dp(c,40),1));
-            Button more=btn(c,"⋮"),saveButton=btn(c,"Save"),close=btn(c,"×"),clear=btn(c,"Clear");pause=btn(c,paused?"▶":"Ⅱ");
-            title.addView(more);title.addView(saveButton);title.addView(pause);title.addView(clear);title.addView(close);card.addView(title);
+            LinearLayout title=row(c);TextView name=label(c,"Logcat: live",14,0xffffffff);name.setTypeface(Typeface.DEFAULT,Typeface.BOLD);title.addView(name,new LinearLayout.LayoutParams(dp(c,82),dp(c,40)));
+            Button more=btn(c,"⋮"),saveButton=btn(c,"Save"),copyButton=btn(c,"Copy"),close=btn(c,"×"),clear=btn(c,"Clear");pause=btn(c,paused?"▶":"Ⅱ");
+            title.addView(more);title.addView(saveButton);title.addView(copyButton);title.addView(pause);title.addView(clear);title.addView(close);card.addView(hscroll(c,title));
             LinearLayout filters=row(c);levels=new Spinner(c);String[] opts={"ALL","V+","D+","I+","W+","E+","F"};
             ArrayAdapter<String> levelAdapter=new ArrayAdapter<String>(c,android.R.layout.simple_spinner_item,opts){public View getView(int pos,View old,ViewGroup parent){TextView t=(TextView)super.getView(pos,old,parent);t.setTextColor(Color.WHITE);t.setTextSize(12);return t;}};
             levelAdapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);levels.setAdapter(levelAdapter);levels.setBackground(background(0xff303132,6,c));filters.addView(levels,new LinearLayout.LayoutParams(dp(c,68),dp(c,38)));
@@ -200,17 +205,35 @@ public final class LogLens {
             clear.setOnClickListener(new View.OnClickListener(){public void onClick(View v){entries.clear();incoming.clear();selected.clear();selectedText="";snippets.clear();dropped.set(0);refresh(false);}});
             close.setOnClickListener(new View.OnClickListener(){public void onClick(View v){close();}});
             saveButton.setOnClickListener(new View.OnClickListener(){public void onClick(View v){showSaveMenu();}});
+            copyButton.setOnClickListener(new View.OnClickListener(){public void onClick(View v){showCopyMenu();}});
         }
         void showSaveMenu(){
             String[] choices={"Save selected text", "Add selected text to collection", "Save selected lines", "Save filtered logs", "Select all filtered lines", "Clear selections"};
             new AlertDialog.Builder(getContext()).setTitle("Save to a text file").setItems(choices,new DialogInterface.OnClickListener(){public void onClick(DialogInterface d,int which){
                 if(which==0){StringBuilder s=new StringBuilder();for(String piece:snippets){if(s.length()>0)s.append('\n');s.append(piece);}if(!selectedText.isEmpty()){if(s.length()>0)s.append('\n');s.append(selectedText);}save(s.toString(),"text");}
                 else if(which==1){if(selectedText.isEmpty())Toast.makeText(getContext(),"Long-press a line and select text first.",Toast.LENGTH_LONG).show();else{snippets.add(selectedText);selectedText="";updateStatus();Toast.makeText(getContext(),"Text added to collection",Toast.LENGTH_SHORT).show();}}
-                else if(which==2){StringBuilder s=new StringBuilder();for(Entry e:entries)if(selected.contains(e.id))s.append(e.line).append('\n');save(s.toString(),"selected");}
-                else if(which==3){StringBuilder s=new StringBuilder();for(Entry e:filtered)s.append(e.line).append('\n');save(s.toString(),"filtered");}
+                else if(which==2){save(LogSelection.collect(entries,selected),"selected");}
+                else if(which==3){save(LogSelection.collect(filtered,null),"filtered");}
                 else if(which==4){for(Entry e:filtered)selected.add(e.id);adapter.notifyDataSetChanged();updateStatus();}
                 else {selected.clear();selectedText="";snippets.clear();adapter.notifyDataSetChanged();updateStatus();}
             }}).setNegativeButton("Cancel",null).show();
+        }
+        void showCopyMenu(){
+            String[] choices={"Copy selected lines", "Copy filtered logs", "Copy selected text"};
+            new AlertDialog.Builder(getContext()).setTitle("Copy to clipboard").setItems(choices,new DialogInterface.OnClickListener(){public void onClick(DialogInterface dialog,int which){
+                if(which==0)copy(LogSelection.collect(entries,selected));
+                else if(which==1)copy(LogSelection.collect(filtered,null));
+                else {StringBuilder text=new StringBuilder();for(String snippet:snippets){if(text.length()>0)text.append('\n');text.append(snippet);}if(!selectedText.isEmpty()){if(text.length()>0)text.append('\n');text.append(selectedText);}copy(text.toString());}
+            }}).setNegativeButton("Cancel",null).show();
+        }
+        void copy(String content){
+            if(content==null||content.isEmpty()){Toast.makeText(getContext(),"Nothing to copy. Tick a log's square first.",Toast.LENGTH_LONG).show();return;}
+            if(!LogSelection.clipboardFits(content)){Toast.makeText(getContext(),"Too much for the clipboard. Save to a text file instead.",Toast.LENGTH_LONG).show();return;}
+            try{ClipboardManager clipboard=(ClipboardManager)getContext().getSystemService(Context.CLIPBOARD_SERVICE);if(clipboard==null)throw new IllegalStateException();
+                ClipData clip=ClipData.newPlainText("LogLens logs",content);
+                if(Build.VERSION.SDK_INT>=33){PersistableBundle extras=new PersistableBundle();extras.putBoolean(ClipDescription.EXTRA_IS_SENSITIVE,true);clip.getDescription().setExtras(extras);}
+                clipboard.setPrimaryClip(clip);Toast.makeText(getContext(),"Copied to clipboard",Toast.LENGTH_SHORT).show();
+            }catch(Exception e){Toast.makeText(getContext(),"Copy failed: "+e.getClass().getSimpleName(),Toast.LENGTH_LONG).show();}
         }
         void open(){if(bubble!=null)bubble.setVisibility(View.GONE);setVisibility(View.VISIBLE);setAlpha(0f);animate().alpha(1f).setDuration(180).start();refresh(true);}
         void close(){InputMethodManager imm=(InputMethodManager)getContext().getSystemService(Context.INPUT_METHOD_SERVICE);if(imm!=null)imm.hideSoftInputFromWindow(getWindowToken(),0);setVisibility(View.GONE);if(bubble!=null)bubble.setVisibility(View.VISIBLE);}
@@ -270,17 +293,27 @@ public final class LogLens {
         final Context context;final Console panel;LogAdapter(Context c,Console p){context=c;panel=p;}
         public int getCount(){return panel.filtered.size();} public Object getItem(int p){return panel.filtered.get(p);} public long getItemId(int p){return panel.filtered.get(p).id;} public boolean hasStableIds(){return true;}
         public View getView(int position,View recycled,ViewGroup parent){
-            SelectableText text;if(recycled==null){text=new SelectableText(context,panel);text.setTextSize(11);text.setTypeface(Typeface.MONOSPACE);text.setTextIsSelectable(true);text.setPadding(dp(context,4),dp(context,2),dp(context,4),dp(context,2));}else text=(SelectableText)recycled;
-            text.bind(panel.filtered.get(position));return text;
+            LogRow row=recycled==null?new LogRow(context,panel):(LogRow)recycled;
+            row.bind(panel.filtered.get(position));return row;
         }
+    }
+    private static final class LogRow extends LinearLayout {
+        final CheckBox box;final SelectableText text;final Console panel;Entry entry;
+        LogRow(Context c,Console panel){super(c);this.panel=panel;setOrientation(HORIZONTAL);setGravity(Gravity.TOP);
+            box=new CheckBox(c);box.setButtonTintList(android.content.res.ColorStateList.valueOf(0xffb9a9ff));box.setFocusable(false);box.setContentDescription("Select log line");
+            addView(box,new LinearLayout.LayoutParams(dp(c,48),dp(c,48)));
+            text=new SelectableText(c,panel);text.setTextSize(11);text.setTypeface(Typeface.MONOSPACE);text.setTextIsSelectable(true);text.setPadding(dp(c,4),dp(c,8),dp(c,4),dp(c,8));addView(text,new LinearLayout.LayoutParams(0,-2,1));
+            box.setOnCheckedChangeListener(new CompoundButton.OnCheckedChangeListener(){public void onCheckedChanged(CompoundButton b,boolean checked){if(entry==null)return;if(checked)selected.add(entry.id);else selected.remove(entry.id);box.setContentDescription((checked?"Deselect log line: ":"Select log line: ")+entry.line);updateBackground();LogRow.this.panel.updateStatus();}});
+        }
+        void updateBackground(){setBackgroundColor(entry!=null&&selected.contains(entry.id)?0x665b7b9b:Color.TRANSPARENT);}
+        void bind(Entry e){entry=null;box.setChecked(selected.contains(e.id));entry=e;text.bind(e);box.setContentDescription((box.isChecked()?"Deselect log line: ":"Select log line: ")+e.line);updateBackground();}
     }
     private static final class SelectableText extends TextView {
         Console panel;Entry entry;boolean binding;
         SelectableText(Context c,Console p){super(c);panel=p;
-            setOnClickListener(new View.OnClickListener(){public void onClick(View v){if(entry==null)return;if(selected.contains(entry.id))selected.remove(entry.id);else selected.add(entry.id);setBackgroundColor(selected.contains(entry.id)?0x665b7b9b:Color.TRANSPARENT);panel.updateStatus();}});
             setOnLongClickListener(new View.OnLongClickListener(){public boolean onLongClick(View v){if(!paused)panel.setPaused(true);return false;}});
         }
-        void bind(Entry e){if(entry==null||entry.id!=e.id){binding=true;entry=e;setText(colorize(e));binding=false;}setBackgroundColor(selected.contains(e.id)?0x665b7b9b:Color.TRANSPARENT);}
+        void bind(Entry e){if(entry==null||entry.id!=e.id){binding=true;entry=e;setText(colorize(e));binding=false;}}
         protected void onSelectionChanged(int start,int end){super.onSelectionChanged(start,end);if(!binding&&start>=0&&end>start&&end<=getText().length()){selectedText=getText().subSequence(start,end).toString();if(panel!=null)panel.updateStatus();}}
     }
 

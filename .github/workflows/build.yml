@@ -1,0 +1,56 @@
+name: Build and release
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Run host tests
+        run: bash tests/run.sh
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
+          log-accepted-android-sdk-licenses: false
+      - name: Install Android SDK and NDK
+        run: sdkmanager 'ndk;28.2.13676358' 'platforms;android-35' 'build-tools;35.0.0'
+      - name: Build ARM64 mod
+        run: |
+          export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/28.2.13676358"
+          export ANDROID_JAR="$ANDROID_HOME/platforms/android-35/android.jar"
+          export R8_JAR="$ANDROID_HOME/build-tools/35.0.0/lib/d8.jar"
+          bash build.sh
+      - name: Validate package
+        run: |
+          unzip -t artifacts/LogLens.levipack
+          "$ANDROID_HOME/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-readelf" -h artifacts/libLogLens.so | grep AArch64
+          python3 -c 'import json,zipfile; z=zipfile.ZipFile("artifacts/LogLens.levipack"); assert set(z.namelist())=={"manifest.json","libLogLens.so","LICENSE"}; m=json.loads(z.read("manifest.json")); assert m["entry"]=="libLogLens.so" and m["version"]=="2.0.0" and "1.26.66" in m["minecraft_versions"]'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: LogLens
+          path: artifacts/LogLens.levipack
+          if-no-files-found: error
+          retention-days: 7
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: LogLens
+          path: artifacts
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: gh release create "$GITHUB_REF_NAME" artifacts/LogLens.levipack --verify-tag --latest --title "LogLens ${GITHUB_REF_NAME#v} · 26.66 and easier selection" --notes-file RELEASE_NOTES.md
